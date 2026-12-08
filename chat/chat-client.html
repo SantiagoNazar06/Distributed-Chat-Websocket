@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Room Chat with User List</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .chat-container {
+            width: 100%;
+            max-width: 700px;
+            height: 80vh;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .chat-header {
+            background: #007bff;
+            color: #ffffff;
+            padding: 15px;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .status {
+            font-size: 0.8rem;
+            padding: 4px 8px;
+            border-radius: 12px;
+            background: rgba(0,0,0,0.2);
+        }
+        .status.connected { background: #28a745; }
+        .status.disconnected { background: #dc3545; }
+        
+        .chat-setup {
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            padding: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .chat-setup .server-address {
+            width: 100%;
+        }
+        .chat-setup input, .chat-setup select, .chat-setup button {
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        .chat-setup input { flex: 2; }
+        .chat-setup select, .chat-setup button { flex: 1; }
+
+        /* Split layout for chat message window and sidebar panel */
+        .chat-main-area {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            background: #fdfdfd;
+        }
+        .chat-messages {
+            flex: 3;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        /* User List Sidebar Styles */
+        .user-panel {
+            flex: 1;
+            border-left: 1px solid #e9ecef;
+            background: #f8f9fa;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+        }
+        .user-panel h4 {
+            margin: 0 0 10px 0;
+            color: #495057;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .user-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .user-item {
+            font-size: 0.9rem;
+            color: #212529;
+            padding: 4px 8px;
+            background: #ffffff;
+            border-radius: 4px;
+            border: 1px solid #e9ecef;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .message {
+            padding: 8px 12px;
+            border-radius: 8px;
+            max-width: 75%;
+            word-wrap: break-word;
+            display: flex;
+            flex-direction: column;
+        }
+        .message .meta {
+            font-size: 0.75rem;
+            color: #6c757d;
+            margin-bottom: 4px;
+        }
+        .message.system {
+            background: #e9ecef;
+            color: #6c757d;
+            font-style: italic;
+            margin: 4px auto;
+            text-align: center;
+            max-width: 90%;
+        }
+        .message.received { background: #e1ffd4; align-self: flex-start; }
+        .message.sent { background: #007bff; color: white; align-self: flex-end; }
+        .message.sent .meta { color: rgba(255, 255, 255, 0.7); }
+        
+        .chat-input-area {
+            display: flex;
+            border-top: 1px solid #e9ecef;
+            padding: 10px;
+            background: #fff;
+        }
+        .chat-input-area input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            outline: none;
+        }
+        .chat-input-area button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 0 20px;
+            margin-left: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .chat-input-area button:disabled { background: #cccccc; }
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div class="chat-header">
+        <span>💬 Our great chat service</span>
+        <span id="statusLabel" class="status disconnected">Disconnected</span>
+    </div>
+
+    <div class="chat-setup">
+        <div class="server-address">
+            <input type="text" id="server-url" value="ws://localhost:9000" 
+                   placeholder="Server address">
+            <button onclick="connect()">Connect</button>
+        </div>
+
+        <input type="text" id="usernameInput" value="User_" placeholder="Your name...">
+        <select id="roomSelect">
+            <option value="general"># General</option>
+            <option value="gaming"># Gaming</option>
+            <option value="coding"># Coding</option>
+        </select>
+    </div>
+    
+    <div class="chat-main-area">
+        <div id="chatMessages" class="chat-messages"></div>
+        
+        <!-- Active User Sidebar -->
+        <div class="user-panel">
+            <h4 id="userPanelTitle">Online (0)</h4>
+            <ul id="userList" class="user-list"></ul>
+        </div>
+    </div>
+    
+    <div class="chat-input-area">
+        <input type="text" id="messageInput" placeholder="Type a message..." disabled autocomplete="off">
+        <button id="sendBtn" disabled>Send</button>
+    </div>
+</div>
+
+<script> 
+    let socket;
+    let socketURL = null;
+    let currentRoom = 'general';
+
+    // Auto-generate a random numerical tag to minimize default name conflicts
+    document.getElementById('usernameInput').value += Math.floor(1000 + Math.random() * 9000);
+
+    // get DOM elements
+    const serverURL = document.getElementById('server-url');
+    const chatMessages = document.getElementById('chatMessages');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const statusLabel = document.getElementById('statusLabel');
+    const usernameInput = document.getElementById('usernameInput');
+    const roomSelect = document.getElementById('roomSelect');
+    const userList = document.getElementById('userList');
+    const userPanelTitle = document.getElementById('userPanelTitle');
+
+    // main client function
+    function connectChat(serverURL) {
+        // Si el socket estaba conetado, lo mantiene abierto.
+        if (socket && socketURL === serverURL &&
+            (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
+
+        // Cierra las conexiones viejas
+        if (socket && socket.readyState !== WebSocket.CLOSED) {
+            socket.close();
+        }
+
+        socketURL = serverURL;
+
+        const ws = new WebSocket(serverURL);
+        socket = ws;
+
+        ws.addEventListener('open', () => {
+            if (socket !== ws) return;
+            statusLabel.textContent = 'Connected';
+            statusLabel.className = 'status connected';
+            messageInput.disabled = false;
+            sendBtn.disabled = false;
+            joinRoom(roomSelect.value);
+        });
+
+        ws.addEventListener('message', (event) => {
+            if (socket !== ws) return;
+            try {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'system') {
+                    appendSystemMessage(data.text);
+                } else if (data.type === 'chat') {
+                    appendChatMessage(data.username, data.text, data.timestamp, 'received');
+                } else if (data.type === 'userListUpdate') {
+                    // Update the sidebar UI with the fresh array sent by the server
+                    updateUserSidebar(data.users);
+                }
+            } catch (err) {
+                console.error("Failed parsing incoming frame payload", err);
+            }
+        });
+
+        ws.addEventListener('close', () => {
+            // Ignore close events from sockets we already replaced
+            if (socket !== ws) return;
+            statusLabel.textContent = 'Disconnected';
+            statusLabel.className = 'status disconnected';
+            messageInput.disabled = true;
+            sendBtn.disabled = true;
+            userList.innerHTML = '';
+            userPanelTitle.textContent = 'Online (0)';
+            appendSystemMessage('Disconnected. Reconnecting in 5s...');
+            setTimeout(connect, 5000);
+        });
+    }
+
+    function joinRoom(roomName) {
+        currentRoom = roomName;
+        chatMessages.innerHTML = ''; 
+        appendSystemMessage(`You joined room: ${roomName}`);
+
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({
+                action: 'client-join',
+                room: roomName,
+                username: usernameInput.value.trim() || 'Anonymous'
+            }));
+        }
+    }
+
+    function sendMessage() {
+        const text = messageInput.value.trim();
+        if (!text) return;
+
+        const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const username = usernameInput.value.trim() || 'Anonymous';
+
+        const payload = {
+            action: 'message',
+            room: currentRoom,
+            username: username,
+            text: text,
+            timestamp: timestamp
+        };
+
+        socket.send(JSON.stringify(payload));
+        appendChatMessage(username, text, timestamp, 'sent');
+        
+        messageInput.value = '';
+        messageInput.focus();
+    }
+
+    function updateUserSidebar(usersArray) {
+        userList.innerHTML = '';
+        userPanelTitle.textContent = `Online (${usersArray.length})`;
+        
+        usersArray.forEach(username => {
+            const li = document.createElement('li');
+            li.className = 'user-item';
+            li.textContent = username;
+            userList.appendChild(li);
+        });
+    }
+
+    function appendChatMessage(user, text, time, direction) {
+        const msgDiv = document.createElement('div');
+        msgDiv.classList.add('message', direction);
+        msgDiv.innerHTML = `<div class="meta">${user} • ${time}</div><div class="text"></div>`;
+        msgDiv.querySelector('.text').textContent = text;
+        chatMessages.appendChild(msgDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function appendSystemMessage(text) {
+        const msgDiv = document.createElement('div');
+        msgDiv.classList.add('message', 'system');
+        msgDiv.textContent = text;
+        chatMessages.appendChild(msgDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    messageInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') sendMessage();
+    });
+
+    roomSelect.addEventListener('change', (e) => joinRoom(e.target.value));
+
+    usernameInput.addEventListener('change', () => {
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            joinRoom(roomSelect.value);
+        }
+    });
+
+    // connect to server
+    function connect() {
+        connectChat(serverURL.value);
+    }
+
+    connect();
+</script>
+</body>
+</html>
